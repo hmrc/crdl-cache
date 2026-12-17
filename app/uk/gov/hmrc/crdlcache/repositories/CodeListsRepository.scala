@@ -98,7 +98,7 @@ abstract class CodeListsRepository[K, I](
     filterKeys: Option[Set[String]],
     filterProperties: Option[Map[String, JsValue]],
     activeAt: Instant,
-    domainPhase: Option[DomainPhase],
+    domainPhase: Option[DomainPhase]
   ): Future[Seq[CodeListEntry]] = {
     val listFilters = List(
       domainPhase.map(d => equal("domain", d.domain)).getOrElse(nullOrMissing("domain")),

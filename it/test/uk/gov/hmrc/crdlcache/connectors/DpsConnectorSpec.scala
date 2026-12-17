@@ -32,7 +32,7 @@ import uk.gov.hmrc.crdlcache.models.DomainPhase.Excise42
 import uk.gov.hmrc.crdlcache.models.dps.*
 import uk.gov.hmrc.crdlcache.models.dps.codelist.*
 import uk.gov.hmrc.crdlcache.models.dps.col.*
-import uk.gov.hmrc.crdlcache.models.{Domain, Phase}
+import uk.gov.hmrc.crdlcache.models.DomainPhase
 import uk.gov.hmrc.http.test.{HttpClientV2Support, WireMockSupport}
 import uk.gov.hmrc.http.{HeaderCarrier, UpstreamErrorResponse}
 
@@ -97,9 +97,6 @@ class DpsConnectorSpec
       )
     )
   )
-
-  private val phase: Option[Phase]   = Some(Phase.NCTS6)
-  private val domain: Option[Domain] = Some(Domain.NCTS)
 
   private val connector =
     new DpsConnector(
@@ -843,7 +840,7 @@ class DpsConnectorSpec
     )
 
     connector
-      .fetchCustomsOfficeLists(phase, domain)
+      .fetchCustomsOfficeLists(DomainPhase.NCTS6)
       .runWith(Sink.collection[CustomsOfficeListResponse, List[CustomsOfficeListResponse]])
       .map(_ mustBe List(customsOfficeListPage1, customsOfficeListPage2))
   }
@@ -862,7 +859,7 @@ class DpsConnectorSpec
 
     recoverToSucceededIf[UpstreamErrorResponse] {
       connector
-        .fetchCustomsOfficeLists(phase, domain)
+        .fetchCustomsOfficeLists(DomainPhase.NCTS6)
         .runWith(Sink.collection[CustomsOfficeListResponse, List[CustomsOfficeListResponse]])
     }
   }
@@ -881,7 +878,7 @@ class DpsConnectorSpec
 
     recoverToSucceededIf[UpstreamErrorResponse] {
       connector
-        .fetchCustomsOfficeLists(phase, domain)
+        .fetchCustomsOfficeLists(DomainPhase.NCTS6)
         .runWith(Sink.collection[CustomsOfficeListResponse, List[CustomsOfficeListResponse]])
     }
   }
@@ -913,7 +910,7 @@ class DpsConnectorSpec
 
     recoverToSucceededIf[UpstreamErrorResponse] {
       connector
-        .fetchCustomsOfficeLists(phase, domain)
+        .fetchCustomsOfficeLists(DomainPhase.NCTS6)
         .runWith(Sink.collection[CustomsOfficeListResponse, List[CustomsOfficeListResponse]])
     }
   }
@@ -947,7 +944,7 @@ class DpsConnectorSpec
 
     recoverToSucceededIf[UpstreamErrorResponse] {
       connector
-        .fetchCustomsOfficeLists(phase, domain)
+        .fetchCustomsOfficeLists(DomainPhase.NCTS6)
         .runWith(Sink.collection[CustomsOfficeListResponse, List[CustomsOfficeListResponse]])
     }
   }
@@ -989,7 +986,7 @@ class DpsConnectorSpec
 
     recoverToSucceededIf[UpstreamErrorResponse] {
       connector
-        .fetchCustomsOfficeLists(phase, domain)
+        .fetchCustomsOfficeLists(DomainPhase.NCTS6)
         .runWith(Sink.collection[CustomsOfficeListResponse, List[CustomsOfficeListResponse]])
     }
   }
@@ -1058,7 +1055,7 @@ class DpsConnectorSpec
     )
 
     connector
-      .fetchCustomsOfficeLists(phase, domain)
+      .fetchCustomsOfficeLists(DomainPhase.NCTS6)
       .runWith(Sink.collection[CustomsOfficeListResponse, List[CustomsOfficeListResponse]])
       .map(_ mustBe List(customsOfficeListPage1, customsOfficeListPage2))
   }

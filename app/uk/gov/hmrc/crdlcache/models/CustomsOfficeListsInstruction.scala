@@ -22,14 +22,13 @@ enum CustomsOfficeListsInstruction {
   case UpsertCustomsOffice(customsOffice: CustomsOffice)
 
   case RecordMissingCustomsOffice(
+    domainPhase: DomainPhase,
     referenceNumber: String,
-    phase: Option[Phase],
-    domain: Option[Domain],
     removedAt: Instant
   )
 
   def activeFrom: Instant = this match {
-    case UpsertCustomsOffice(customsOffice)             => customsOffice.activeFrom
-    case RecordMissingCustomsOffice(_, _, _, removedAt) => removedAt
+    case UpsertCustomsOffice(customsOffice)          => customsOffice.activeFrom
+    case RecordMissingCustomsOffice(_, _, removedAt) => removedAt
   }
 }

@@ -126,8 +126,8 @@ class CustomsOfficeSpec extends AnyFlatSpec with Matchers with TestData {
         )
       )
     ),
-    None,
-    None
+    Some(Phase.NCTS6),
+    Some(Domain.NCTS)
   )
 
   val mongoJson = Json.obj(
@@ -231,18 +231,20 @@ class CustomsOfficeSpec extends AnyFlatSpec with Matchers with TestData {
     "traderDedicated"                             -> false,
     "referenceNumberCompetentAuthorityOfEnquiry"  -> "DK003102",
     "referenceNumberCompetentAuthorityOfRecovery" -> "DK003102",
-    "referenceNumber"                             -> "DK003102"
+    "referenceNumber"                             -> "DK003102",
+    "phase"                                       -> "P6",
+    "domain"                                      -> "NCTS"
   )
 
   "CustomsOffice.fromDpsCustomOfficeList" should "convert a DpsCustomsOffice to the crdl-cache CustomsOffice model" in {
 
-    CustomsOffice.fromDpsCustomOfficeList(inputOffice) mustBe expectedSnapshot
+    CustomsOffice.fromDpsCustomOfficeList(inputOffice, DomainPhase.NCTS6) mustBe expectedSnapshot
   }
 
   it should "throw CustomsOfficeDetailMissing error when CustomsOfficeDetail is missing in the input" in {
     val customsOfficeDetailMissing =
       the[CustomsOfficeDetailMissing] thrownBy
-        CustomsOffice.fromDpsCustomOfficeList(inputOffice.copy(customsofficelsd = List.empty))
+        CustomsOffice.fromDpsCustomOfficeList(inputOffice.copy(customsofficelsd = List.empty), DomainPhase.NCTS6)
     customsOfficeDetailMissing.referenceNumber mustBe "DK003102"
   }
 
@@ -260,7 +262,8 @@ class CustomsOfficeSpec extends AnyFlatSpec with Matchers with TestData {
     val invalidDateFormat =
       the[InvalidDateFormat] thrownBy
         CustomsOffice.fromDpsCustomOfficeList(
-          inputOffice.copy(rdentrystatus = RDEntryStatus("valid", "xyz"))
+          inputOffice.copy(rdentrystatus = RDEntryStatus("valid", "xyz")),
+          DomainPhase.NCTS6
         )
     invalidDateFormat.invalidDate mustBe "xyz"
   }

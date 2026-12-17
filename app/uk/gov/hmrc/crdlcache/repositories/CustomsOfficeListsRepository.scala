@@ -74,20 +74,19 @@ class CustomsOfficeListsRepository @Inject() (val mongoComponent: MongoComponent
   with Transactions
   with Logging {
 
-  protected def nullOrMissing(fieldName: String) =
+  protected def nullOrMissing(fieldName: String): Bson =
     or(equal(fieldName, null), exists(fieldName, false))
 
   def fetchCustomsOfficeReferenceNumbers(
     session: ClientSession,
-    phase: Option[Phase],
-    domain: Option[Domain]
+    domainPhase: DomainPhase
   ): Future[Set[String]] =
     collection
       .find(
         session,
         and(
-          domain.map(equal("domain", _)).getOrElse(nullOrMissing("domain")),
-          phase.map(equal("phase", _)).getOrElse(nullOrMissing("phase")),
+          equal("domain", domainPhase.domain),
+          equal("phase", domainPhase.phase),
           equal("activeTo", null)
         )
       )
@@ -120,16 +119,15 @@ class CustomsOfficeListsRepository @Inject() (val mongoComponent: MongoComponent
     session: ClientSession,
     referenceNumber: String,
     activeFrom: Instant,
-    phase: Option[Phase],
-    domain: Option[Domain],
+    domainPhase: Option[DomainPhase],
     includeActiveFrom: Boolean
   ): Future[Unit] = {
     collection
       .updateMany(
         session,
         and(
-          domain.map(equal("domain", _)).getOrElse(nullOrMissing("domain")),
-          phase.map(equal("phase", _)).getOrElse(nullOrMissing("phase")),
+          domainPhase.map(d => equal("domain", d.domain)).getOrElse(nullOrMissing("domain")),
+          domainPhase.map(d => equal("phase", d.phase)).getOrElse(nullOrMissing("phase")),
           equal("referenceNumber", referenceNumber),
           if includeActiveFrom then lte("activeFrom", activeFrom) else lt("activeFrom", activeFrom),
           or(equal("activeTo", null), exists("activeTo", false))
@@ -160,17 +158,18 @@ class CustomsOfficeListsRepository @Inject() (val mongoComponent: MongoComponent
                   session,
                   customsOffice.referenceNumber,
                   customsOffice.activeFrom,
-                  customsOffice.phase,
-                  customsOffice.domain,
+                  customsOffice.domain
+                    .zip(customsOffice.phase)
+                    .map { case (domain, phase) => DomainPhase(domain, phase) },
                   includeActiveFrom = false
                 )
                 _ <- upsertOffice(session, customsOffice)
               } yield ()
-            case RecordMissingCustomsOffice(referenceNumber, phase, domain, removedAt) =>
+            case RecordMissingCustomsOffice(domainPhase, referenceNumber, removedAt) =>
               logger.debug(
                 s"Recording removal of customs office reference number: $referenceNumber"
               )
-              supersedeOffice(session, referenceNumber, removedAt, phase, domain, true)
+              supersedeOffice(session, referenceNumber, removedAt, Some(domainPhase), true)
           }
         }
     }
@@ -225,13 +224,13 @@ class CustomsOfficeListsRepository @Inject() (val mongoComponent: MongoComponent
       case _ => List.empty
     }
 
-    val phaseDomainFilter = List(
+    val domainPhaseFilter = List(
       domainPhase.map(d => equal("domain", d.domain)).getOrElse(nullOrMissing("domain")),
       domainPhase.map(d => equal("phase", d.phase)).getOrElse(nullOrMissing("phase"))
     )
 
     val allFilters =
-      phaseDomainFilter ++ countryCodeFilters ++ roleFilters ++ referenceNumberFilters ++ dateFilters
+      domainPhaseFilter ++ countryCodeFilters ++ roleFilters ++ referenceNumberFilters ++ dateFilters
 
     collection
       .find(and(allFilters*))
@@ -274,13 +273,12 @@ class CustomsOfficeListsRepository @Inject() (val mongoComponent: MongoComponent
     val countryCodeFilter     = countryCode.map(c => equal("countryCode", c)).toList
     val officeNameFilter =
       officeName.map(n => regex("customsOfficeLsd.customsOfficeUsualName", n, "i")).toList
-
-    val phaseDomainFilters = (phase, domain) match {
-      case (Some(p), Some(d)) => List(equal("phase", p), equal("domain", d))
+    val domainPhaseFilters = (domain, phase) match {
+      case (Some(d), Some(p)) => List(equal("domain", d), equal("phase", p))
       case _                  => List.empty
     }
 
-    phaseDomainFilters ++ countryCodeFilter ++ referenceNumberFilter ++ dateFilters ++ officeNameFilter
+    domainPhaseFilters ++ countryCodeFilter ++ referenceNumberFilter ++ dateFilters ++ officeNameFilter
   }
 
   def fetchCustomsOfficeSummaries(

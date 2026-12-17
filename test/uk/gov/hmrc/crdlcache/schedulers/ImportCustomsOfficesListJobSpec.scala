@@ -406,19 +406,17 @@ class ImportCustomsOfficesListJobSpec
   }
 
   "ImportCustomsOfficeListJob.importCustomsOfficeLists" should "import the customs office lists" in {
-    val domain = jobConfig.domainPhase.domain
-    val phase  = jobConfig.domainPhase.phase
+    val domainPhase = jobConfig.domainPhase
 
     when(
       customsOfficeListRepository.fetchCustomsOfficeReferenceNumbers(
         equalTo(clientSession),
-        equalTo(Some(phase)),
-        equalTo(Some(domain))
+        equalTo(domainPhase)
       )
     )
       .thenReturn(Future.successful(Set.empty[String]))
 
-    when(dpsConnector.fetchCustomsOfficeLists(any(), any())(using any()))
+    when(dpsConnector.fetchCustomsOfficeLists(any())(using any()))
       .thenReturn(Source(List(customsOfficeListPage1, customsOfficeListPage2)))
 
     when(
@@ -429,23 +427,23 @@ class ImportCustomsOfficesListJobSpec
     )
       .thenReturn(Future.unit)
 
-    customsOfficeListsJob.importCustomsOfficeLists().futureValue
+    customsOfficeListsJob.importCustomsOfficeLists(jobConfig).futureValue
 
     verify(customsOfficeListRepository, times(1)).executeInstructions(
       equalTo(clientSession),
       equalTo(
         List(
           UpsertCustomsOffice(
-            fromDpsCustomOfficeList(customsOfficeListPage1.elements.last, Some(phase), Some(domain))
+            fromDpsCustomOfficeList(customsOfficeListPage1.elements.last, domainPhase)
           ),
           UpsertCustomsOffice(
-            fromDpsCustomOfficeList(customsOfficeListPage2.elements.last, Some(phase), Some(domain))
+            fromDpsCustomOfficeList(customsOfficeListPage2.elements.last, domainPhase)
           ),
           UpsertCustomsOffice(
-            fromDpsCustomOfficeList(customsOfficeListPage1.elements.head, Some(phase), Some(domain))
+            fromDpsCustomOfficeList(customsOfficeListPage1.elements.head, domainPhase)
           ),
           UpsertCustomsOffice(
-            fromDpsCustomOfficeList(customsOfficeListPage2.elements.head, Some(phase), Some(domain))
+            fromDpsCustomOfficeList(customsOfficeListPage2.elements.head, domainPhase)
           )
         )
       )
@@ -454,14 +452,12 @@ class ImportCustomsOfficesListJobSpec
   }
 
   it should "produce a list of instructions for a customs office list which contains missing entries and updates to existing offices" in {
-    val domain = jobConfig.domainPhase.domain
-    val phase  = jobConfig.domainPhase.phase
+    val domainPhase = jobConfig.domainPhase
 
     when(
       customsOfficeListRepository.fetchCustomsOfficeReferenceNumbers(
         equalTo(clientSession),
-        equalTo(Some(phase)),
-        equalTo(Some(domain))
+        equalTo(domainPhase)
       )
     )
       .thenReturn(Future.successful(Set("IT223100", "IT223101")))
@@ -470,25 +466,24 @@ class ImportCustomsOfficesListJobSpec
       .processCustomsOffices(
         clientSession,
         List(
-          fromDpsCustomOfficeList(customsOfficeListPage1.elements.last),
-          fromDpsCustomOfficeList(customsOfficeListPage2.elements.head),
-          fromDpsCustomOfficeList(customsOfficeListPage2.elements.last)
+          fromDpsCustomOfficeList(customsOfficeListPage1.elements.last, domainPhase),
+          fromDpsCustomOfficeList(customsOfficeListPage2.elements.head, domainPhase),
+          fromDpsCustomOfficeList(customsOfficeListPage2.elements.last, domainPhase)
         ),
-        Some(phase),
-        Some(domain)
+        domainPhase
       )
       .futureValue
 
     instructions mustBe List(
-      RecordMissingCustomsOffice("IT223100", Some(phase), Some(domain), fixedInstant),
+      RecordMissingCustomsOffice(domainPhase, "IT223100", fixedInstant),
       UpsertCustomsOffice(
-        fromDpsCustomOfficeList(customsOfficeListPage1.elements.last, Some(phase), Some(domain))
+        fromDpsCustomOfficeList(customsOfficeListPage1.elements.last, domainPhase)
       ),
       UpsertCustomsOffice(
-        fromDpsCustomOfficeList(customsOfficeListPage2.elements.last, Some(phase), Some(domain))
+        fromDpsCustomOfficeList(customsOfficeListPage2.elements.last, domainPhase)
       ),
       UpsertCustomsOffice(
-        fromDpsCustomOfficeList(customsOfficeListPage2.elements.head, Some(phase), Some(domain))
+        fromDpsCustomOfficeList(customsOfficeListPage2.elements.head, domainPhase)
       )
     )
   }
@@ -501,17 +496,16 @@ class ImportCustomsOfficesListJobSpec
     when(
       customsOfficeListRepository.fetchCustomsOfficeReferenceNumbers(
         equalTo(clientSession),
-        equalTo(Some(jobConfig.domainPhase.phase)),
-        equalTo(Some(jobConfig.domainPhase.domain))
+        equalTo(jobConfig.domainPhase)
       )
     )
       .thenReturn(Future.successful(Set.empty[String]))
 
-    when(dpsConnector.fetchCustomsOfficeLists(any(), any())(using any()))
+    when(dpsConnector.fetchCustomsOfficeLists(any())(using any()))
       .thenReturn(Source(List(invalidCustomsOfficeResponse)))
 
     customsOfficeListsJob
-      .importCustomsOfficeLists()
+      .importCustomsOfficeLists(jobConfig)
       .failed
       .futureValue mustBe a[Exception]
 
