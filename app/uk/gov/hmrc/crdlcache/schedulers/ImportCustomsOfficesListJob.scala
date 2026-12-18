@@ -22,13 +22,14 @@ import org.apache.pekko.stream.{ActorAttributes, DelayOverflowStrategy, Supervis
 import org.mongodb.scala.ClientSession
 import org.quartz.{Job, JobExecutionContext}
 import play.api.Logging
+import uk.gov.hmrc.crdlcache.config.JobConfig.CustomsOfficeListJob
 import uk.gov.hmrc.crdlcache.config.JobConfig
 import uk.gov.hmrc.crdlcache.connectors.DpsConnector
 import uk.gov.hmrc.crdlcache.models.CustomsOfficeListsInstruction.{
   RecordMissingCustomsOffice,
   UpsertCustomsOffice
 }
-import uk.gov.hmrc.crdlcache.models.{CustomsOffice, CustomsOfficeListsInstruction, Domain, Phase}
+import uk.gov.hmrc.crdlcache.models.{CustomsOffice, CustomsOfficeListsInstruction, Domain, DomainPhase, Phase}
 import uk.gov.hmrc.crdlcache.repositories.CustomsOfficeListsRepository
 import uk.gov.hmrc.mongo.MongoComponent
 import uk.gov.hmrc.mongo.lock.{LockService, MongoLockRepository}
@@ -52,9 +53,6 @@ class ImportCustomsOfficesListJob @Inject() (
   with Logging
   with Transactions {
 
-  protected val phase: Option[Phase]   = Some(jobConfig.domainPhase.phase)
-  protected val domain: Option[Domain] = Some(jobConfig.domainPhase.domain)
-
   given TransactionConfiguration = TransactionConfiguration.strict
 
   val lockId: String = "import-offices"
@@ -63,75 +61,65 @@ class ImportCustomsOfficesListJob @Inject() (
   private[schedulers] def processCustomsOffices(
     session: ClientSession,
     customsOffices: List[CustomsOffice],
-    phase: Option[Phase] = None,
-    domain: Option[Domain] = None
+    domainPhase: DomainPhase
   ): Future[List[CustomsOfficeListsInstruction]] = {
     logger.info("Importing customs office lists")
-    (phase, domain) match {
-      case (Some(_), None) | (None, Some(_)) =>
-        throw IllegalArgumentException(
-          "Both phase and domain must be provided together, or neither should be provided"
-        )
-      case _ =>
-        customsOfficeListsRepository
-          .fetchCustomsOfficeReferenceNumbers(session, phase, domain)
-          .flatMap { existingReferenceNumbers =>
-            val incomingCustomsOffices   = customsOffices.groupBy(_.referenceNumber)
-            val incomingReferenceNumbers = incomingCustomsOffices.keySet
-            val mergedReferenceNumbers   = existingReferenceNumbers.union(incomingReferenceNumbers)
+      customsOfficeListsRepository
+        .fetchCustomsOfficeReferenceNumbers(session, domainPhase)
+        .flatMap { existingReferenceNumbers =>
+          val incomingCustomsOffices   = customsOffices.groupBy(_.referenceNumber)
+          val incomingReferenceNumbers = incomingCustomsOffices.keySet
+          val mergedReferenceNumbers   = existingReferenceNumbers.union(incomingReferenceNumbers)
 
-            val instructions = List.newBuilder[CustomsOfficeListsInstruction]
+          val instructions = List.newBuilder[CustomsOfficeListsInstruction]
 
-            for (referenceNumber <- mergedReferenceNumbers) {
+          for (referenceNumber <- mergedReferenceNumbers) {
 
-              val hasExistingOffice = existingReferenceNumbers.contains(referenceNumber)
-              val maybeNewOffice = incomingCustomsOffices.get(referenceNumber).flatMap(_.headOption)
+            val hasExistingOffice = existingReferenceNumbers.contains(referenceNumber)
+            val maybeNewOffice = incomingCustomsOffices.get(referenceNumber).flatMap(_.headOption)
 
-              (hasExistingOffice, maybeNewOffice) match {
-                // First case is when there may or may not be an existing office with the reference number and new office details are available, we would Upsert.
-                case (_, Some(newOffice)) =>
-                  val pDOffice = (phase, domain) match {
-                    case (Some(phase), Some(domain)) =>
-                      newOffice.copy(phase = Some(phase), domain = Some(domain))
-                    case _ =>
-                      newOffice
-                  }
-                  instructions += UpsertCustomsOffice(pDOffice)
-                // Second case is when we have an existing office and don't have new office details, we would need to mark this reference number as missing and expire it.
-                case (true, None) =>
-                  val startOfToday = LocalDate.now(clock).atStartOfDay(ZoneOffset.UTC)
-                  instructions += RecordMissingCustomsOffice(
-                    referenceNumber,
-                    phase,
-                    domain,
-                    startOfToday.toInstant
-                  )
-                case (false, None) =>
-                  throw IllegalStateException(
-                    "Impossible case - we have neither a new nor existing entry for a key"
-                  )
-              }
+            (hasExistingOffice, maybeNewOffice) match {
+              // First case is when there may or may not be an existing office with the reference number and new office details are available, we would Upsert.
+              case (_, Some(newOffice)) =>
+                instructions += UpsertCustomsOffice(
+                  newOffice.copy(domain = Some(domainPhase.domain), phase = Some(domainPhase.phase))
+                )
+              // Second case is when we have an existing office and don't have new office details, we would need to mark this reference number as missing and expire it.
+              case (true, None) =>
+                val startOfToday = LocalDate.now(clock).atStartOfDay(ZoneOffset.UTC)
+                instructions += RecordMissingCustomsOffice(
+                  domainPhase,
+                  referenceNumber,
+                  startOfToday.toInstant
+                )
+              case (false, None) =>
+                throw IllegalStateException(
+                  "Impossible case - we have neither a new nor existing entry for a key"
+                )
             }
-            Future.successful(instructions.result())
           }
-    }
+          Future.successful(instructions.result())
+        }
   }
 
-  private[schedulers] def importCustomsOfficeLists(): Future[Unit] = {
+  private[schedulers] def importCustomsOfficeLists(customsOfficeListsConfig: CustomsOfficeListJob): Future[Unit] = {
+    val domainPhase = customsOfficeListsConfig.domainPhase
     val job = for {
       preIngestOfficeCount <- customsOfficeListsRepository.customsOfficesCount(
         clock.instant(),
-        domain = domain,
-        phase = phase
+        domain = Some(domainPhase.domain),
+        phase = Some(domainPhase.phase)
       )
-      _ = logger.info(s"Number of $domain $phase Customs Offices pre-ingest: ${preIngestOfficeCount}")
+      _ = logger.info(
+        s"Number of ${domainPhase.domain} ${domainPhase.phase} Customs Offices pre-ingest: $preIngestOfficeCount"
+      )
 
       customOfficeLists <- dpsConnector
-        .fetchCustomsOfficeLists(phase, domain)
+        .fetchCustomsOfficeLists(domainPhase)
         .delay(1.second, DelayOverflowStrategy.backpressure)
         .mapConcat(_.elements)
         .map(customsOfficeList =>
-          CustomsOffice.fromDpsCustomOfficeList(customsOfficeList, phase, domain)
+          CustomsOffice.fromDpsCustomOfficeList(customsOfficeList, domainPhase)
         )
         .withAttributes(ActorAttributes.withSupervisionStrategy { err =>
           logger.error(
@@ -143,7 +131,7 @@ class ImportCustomsOfficesListJob @Inject() (
         .runWith(Sink.seq)
       _ <- withSessionAndTransaction { session =>
         for {
-          instructions <- processCustomsOffices(session, customOfficeLists.toList, phase, domain)
+          instructions <- processCustomsOffices(session, customOfficeLists.toList, domainPhase)
           _            <- customsOfficeListsRepository.executeInstructions(session, instructions)
         } yield ()
 
@@ -158,7 +146,7 @@ class ImportCustomsOfficesListJob @Inject() (
     context: JobExecutionContext
   ): Unit =
     Await.result(
-      withLock(importCustomsOfficeLists()).map {
+      withLock(importCustomsOfficeLists(jobConfig)).map {
         _.getOrElse { logger.info("Import Customs offices job lock could not be obtained") }
       },
       Duration.Inf

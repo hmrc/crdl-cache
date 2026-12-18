@@ -138,8 +138,8 @@ class CustomsOfficeListsRepositorySpec
         )
       )
     ),
-    None,
-    None
+    Some(Phase.NCTS6),
+    Some(Domain.NCTS)
   )
 
   val DK003103_P6D = CustomsOffice(
@@ -740,14 +740,14 @@ class CustomsOfficeListsRepositorySpec
     customsOffices
   ) { session =>
     repository
-      .fetchCustomsOfficeReferenceNumbers(session, None, None)
+      .fetchCustomsOfficeReferenceNumbers(session, DomainPhase.NCTS6)
       .map(_ must contain("DK003102"))
   }
 
   it should "not return entries that are invalidated" in withCustomsOfficeEntries(customsOffices) {
     session =>
       repository
-        .fetchCustomsOfficeReferenceNumbers(session, None, None)
+        .fetchCustomsOfficeReferenceNumbers(session, DomainPhase.NCTS6)
         .map(_ mustNot contain("IT314102"))
   }
 
@@ -758,7 +758,7 @@ class CustomsOfficeListsRepositorySpec
       _ <- repository.executeInstructions(
         session,
         List(
-          RecordMissingCustomsOffice("DK003102", None, None, Instant.parse("2025-05-22T00:00:00Z"))
+          RecordMissingCustomsOffice(DomainPhase.NCTS6, "DK003102", Instant.parse("2025-05-22T00:00:00Z"))
         )
       )
       office <- repository.collection
@@ -780,7 +780,7 @@ class CustomsOfficeListsRepositorySpec
     for {
       _ <- repository.executeInstructions(
         session,
-        List(RecordMissingCustomsOffice("DK003102", None, None, DK003102.activeFrom))
+        List(RecordMissingCustomsOffice(DomainPhase.NCTS6, "DK003102", DK003102.activeFrom))
       )
       office <- repository.collection
         .find(
@@ -898,9 +898,8 @@ class CustomsOfficeListsRepositorySpec
               )
             ),
             RecordMissingCustomsOffice(
+              DomainPhase.NCTS6,
               "DK003102",
-              None,
-              None,
               Instant.parse("2025-05-22T00:00:00Z")
             ),
             UpsertCustomsOffice(DK003102),
@@ -1131,7 +1130,7 @@ class CustomsOfficeListsRepositorySpec
         countryCodes = None,
         roles = Some(Set("EXL")),
         activeAt = Instant.parse("2025-06-05T00:00:00Z"),
-        domainPhase = None
+        domainPhase = Some(DomainPhase.NCTS6)
       )
       .map(_ mustBe List(DK003102))
   }
@@ -1145,7 +1144,7 @@ class CustomsOfficeListsRepositorySpec
         countryCodes = Some(Set.empty),
         roles = Some(Set.empty),
         activeAt = Instant.parse("2025-06-05T00:00:00Z"),
-        domainPhase = None
+        domainPhase = Some(DomainPhase.NCTS6)
       )
       .map(_ must contain allElementsOf List(DK003102, newOffice))
   }

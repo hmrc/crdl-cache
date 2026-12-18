@@ -135,13 +135,12 @@ class DpsConnector @Inject() (httpClient: HttpClientV2, appConfig: AppConfig)(us
     }
 
   def fetchCustomsOfficeLists(
-    phase: Option[Phase] = None,
-    domain: Option[Domain] = None
+    domainPhase: DomainPhase
   )(using
     ec: ExecutionContext
   ): Source[CustomsOfficeListResponse, NotUsed] = Source
     .unfoldAsync[Int, CustomsOfficeListResponse](0) { startIndex =>
-      fetchCustomsOfficeList(startIndex, phase, domain).map { response =>
+      fetchCustomsOfficeList(startIndex, domainPhase).map { response =>
         if (response.elements.isEmpty)
           None
         else
@@ -151,18 +150,15 @@ class DpsConnector @Inject() (httpClient: HttpClientV2, appConfig: AppConfig)(us
 
   private def fetchCustomsOfficeList(
     startIndex: Int,
-    phase: Option[Phase] = None,
-    domain: Option[Domain] = None
+    domainPhase: DomainPhase
   )(using ec: ExecutionContext): Future[CustomsOfficeListResponse] = {
-    val baseQueryParams = Map(
-      "$start_index" -> startIndex,
-      "$count"       -> appConfig.customsOfficesPageSize,
-      "iscurrentindicator" -> 1 // Possible improvement suggested by DPS that should have their API prefilter to the latest version
+    val queryParams = Map(
+      "$start_index"          -> startIndex,
+      "$count"                -> appConfig.customsOfficesPageSize,
+      "iscurrentindicator"    -> 1, // Possible improvement suggested by DPS that should have their API prefilter to the latest version
+      "business_domain"       -> domainPhase.domain,
+      "business_domain_phase" -> domainPhase.phase
     )
-
-    val queryParams = baseQueryParams ++
-      phase.map("business_domain_phase" -> _).toMap ++
-      domain.map("business_domain" -> _).toMap
 
     val correlationId = UUID.randomUUID().toString
     val dpsUrl        = url"$baseCustomsOfficeUrl?$queryParams"

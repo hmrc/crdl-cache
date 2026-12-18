@@ -62,8 +62,7 @@ object CustomsOffice {
 
   def fromDpsCustomOfficeList(
     dpsCustomOfficeList: DpsCustomsOffice,
-    phase: Option[Phase] = None,
-    domain: Option[Domain] = None
+    domainPhase: DomainPhase
   ): CustomsOffice = {
     CustomsOffice(
       dpsCustomOfficeList.referencenumber,
@@ -98,8 +97,8 @@ object CustomsOffice {
           .getOrElse(throw CustomsOfficeDetailMissing(dpsCustomOfficeList.referencenumber))
       ),
       fromDpsCustomsOfficeTimetable(dpsCustomOfficeList.customsofficetimetable, basicIsoDate),
-      phase,
-      domain
+      Some(domainPhase.phase),
+      Some(domainPhase.domain)
     )
   }
 }
